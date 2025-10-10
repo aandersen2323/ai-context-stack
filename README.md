@@ -384,7 +384,42 @@ docker compose restart
 
 ## 📈 Monitoring Token Savings
 
-The proxy logs every request showing token savings:
+### Method 1: Analytics Dashboard (NEW! ✨)
+
+**The easiest way to visualize your savings!**
+
+Access the real-time dashboard at: **http://localhost:8088/dashboard**
+
+![Dashboard Features](docs/dashboard-preview.png)
+
+**What you'll see:**
+- 📊 **Total tokens saved** across all requests
+- 📉 **Average reduction percentage** (typically 80-90%)
+- 🎯 **Context hit rate** (how often context is found)
+- 📈 **Hourly savings chart** (last 24 hours)
+- 🕐 **Recent requests table** with detailed metrics
+- 🧠 **Patterns learned** by auto-learning system
+
+**Features:**
+- ✅ Auto-refreshes every 5 seconds
+- ✅ Shows last 1,000 requests
+- ✅ Tracks hourly trends
+- ✅ No configuration needed
+
+**Quick Access:**
+```bash
+# Open dashboard in your browser
+open http://localhost:8088/dashboard
+
+# Or get raw stats via API
+curl http://localhost:8088/api/dashboard | jq
+```
+
+📖 **Full Documentation**: See [ANALYTICS_DASHBOARD.md](ANALYTICS_DASHBOARD.md)
+
+### Method 2: Log Monitoring
+
+The proxy also logs every request showing token savings:
 
 ```bash
 docker compose logs -f token-proxy

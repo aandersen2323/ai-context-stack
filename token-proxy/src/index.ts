@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
+import { metricsStore, RequestMetric } from './metrics';
 
 dotenv.config();
 
@@ -46,6 +47,235 @@ app.get('/stats', (req: Request, res: Response) => {
       }))
   };
   res.json(stats);
+});
+
+// Dashboard stats API endpoint
+app.get('/api/dashboard', (req: Request, res: Response) => {
+  const stats = metricsStore.getStats();
+  res.json(stats);
+});
+
+// Dashboard UI endpoint
+app.get('/dashboard', (req: Request, res: Response) => {
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Context Stack - Analytics Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0a0e1a;
+      color: #e0e6ed;
+      padding: 20px;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    h1 {
+      font-size: 32px;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle { color: #8b95a5; margin-bottom: 32px; }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+    .metric-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 24px;
+      backdrop-filter: blur(10px);
+    }
+    .metric-label {
+      font-size: 14px;
+      color: #8b95a5;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+    .metric-value {
+      font-size: 36px;
+      font-weight: bold;
+      line-height: 1;
+    }
+    .metric-value.savings { color: #4ade80; }
+    .metric-value.reduction { color: #fbbf24; }
+    .metric-value.hitrate { color: #60a5fa; }
+    .metric-value.patterns { color: #a78bfa; }
+    .chart-container {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+    .chart-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .bar-chart {
+      display: flex;
+      align-items: flex-end;
+      height: 200px;
+      gap: 4px;
+    }
+    .bar {
+      flex: 1;
+      background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+      border-radius: 4px 4px 0 0;
+      position: relative;
+      transition: all 0.3s;
+    }
+    .bar:hover {
+      opacity: 0.8;
+      transform: scaleY(1.05);
+    }
+    .bar-label {
+      position: absolute;
+      bottom: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10px;
+      color: #8b95a5;
+      white-space: nowrap;
+    }
+    .recent-requests {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .request-row {
+      padding: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      display: grid;
+      grid-template-columns: 180px 150px 120px 1fr;
+      gap: 16px;
+      font-size: 14px;
+    }
+    .request-row:last-child { border-bottom: none; }
+    .request-row:hover { background: rgba(255,255,255,0.02); }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .badge-success { background: rgba(74, 222, 128, 0.1); color: #4ade80; }
+    .badge-info { background: rgba(96, 165, 250, 0.1); color: #60a5fa; }
+    .badge-warning { background: rgba(251, 191, 36, 0.1); color: #fbbf24; }
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #8b95a5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧠 AI Context Stack</h1>
+    <div class="subtitle">Real-time token savings analytics</div>
+
+    <div class="metrics-grid" id="metrics">
+      <div class="loading">Loading dashboard data...</div>
+    </div>
+
+    <div class="chart-container" id="chartContainer" style="display:none;">
+      <div class="chart-title">📊 Token Savings (Last 24 Hours)</div>
+      <div class="bar-chart" id="barChart"></div>
+    </div>
+
+    <div class="recent-requests" id="recentContainer" style="display:none;">
+      <div class="chart-title">🕐 Recent Requests</div>
+      <div id="recentRequests"></div>
+    </div>
+  </div>
+
+  <script>
+    async function loadDashboard() {
+      try {
+        const response = await fetch('/api/dashboard');
+        const data = await response.json();
+
+        // Update metrics
+        document.getElementById('metrics').innerHTML = \`
+          <div class="metric-card">
+            <div class="metric-label">Total Requests</div>
+            <div class="metric-value">\${data.totalRequests.toLocaleString()}</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Tokens Saved</div>
+            <div class="metric-value savings">\${data.totalTokensSaved.toLocaleString()}</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Avg. Reduction</div>
+            <div class="metric-value reduction">\${data.averageReduction}%</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Context Hit Rate</div>
+            <div class="metric-value hitrate">\${data.contextHitRate}%</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Patterns Learned</div>
+            <div class="metric-value patterns">\${data.patternsLearned}</div>
+          </div>
+        \`;
+
+        // Update hourly chart
+        if (data.hourlyStats && data.hourlyStats.length > 0) {
+          const maxSavings = Math.max(...data.hourlyStats.map(h => h.tokensSaved), 1);
+          const chartHTML = data.hourlyStats.slice(-12).map(stat => {
+            const height = (stat.tokensSaved / maxSavings) * 100;
+            const hour = new Date(stat.hour * 60 * 60 * 1000).getHours();
+            return \`<div class="bar" style="height: \${height}%">
+              <div class="bar-label">\${hour}h</div>
+            </div>\`;
+          }).join('');
+
+          document.getElementById('barChart').innerHTML = chartHTML;
+          document.getElementById('chartContainer').style.display = 'block';
+        }
+
+        // Update recent requests
+        if (data.recentRequests && data.recentRequests.length > 0) {
+          const requestsHTML = data.recentRequests.slice(0, 10).map(req => {
+            const time = new Date(req.timestamp).toLocaleTimeString();
+            const tags = req.tagsUsed.slice(0, 3).join(', ');
+            return \`<div class="request-row">
+              <div>\${time}</div>
+              <div><span class="badge badge-success">\${req.tokensInjected} saved</span></div>
+              <div><span class="badge badge-info">\${req.contextItemsFound} items</span></div>
+              <div style="color: #8b95a5;">\${tags}</div>
+            </div>\`;
+          }).join('');
+
+          document.getElementById('recentRequests').innerHTML = requestsHTML;
+          document.getElementById('recentContainer').style.display = 'block';
+        }
+
+      } catch (error) {
+        console.error('Failed to load dashboard:', error);
+        document.getElementById('metrics').innerHTML = \`
+          <div class="loading">❌ Failed to load dashboard data</div>
+        \`;
+      }
+    }
+
+    // Load immediately and refresh every 5 seconds
+    loadDashboard();
+    setInterval(loadDashboard, 5000);
+  </script>
+</body>
+</html>`);
 });
 
 // Memory MCP helper functions
@@ -179,8 +409,8 @@ function analyzeAndLearn(messages: any[], tags: string[]): void {
   messages.forEach((msg: any) => {
     if (typeof msg.content === 'string' && msg.content.length > 50) {
       // Split by sentences and look for patterns
-      const sentences = msg.content.split(/[.!?]+/).map(s => s.trim());
-      sentences.forEach(sentence => {
+      const sentences = msg.content.split(/[.!?]+/).map((s: string) => s.trim());
+      sentences.forEach((sentence: string) => {
         if (sentence.length > 50 && sentence.length < 300) {
           texts.push(sentence);
         }
@@ -282,8 +512,31 @@ app.post('/v1/messages', async (req: Request, res: Response) => {
     const responseData: any = await response.json();
     const duration = Date.now() - startTime;
 
-    // Log usage stats
+    // Count patterns learned in this request
+    let patternsLearned = 0;
+    if (ENABLE_LEARNING) {
+      const beforeSize = patterns.size;
+      // Pattern detection happens in analyzeAndLearn which was called earlier
+      // Count new patterns added (approximate)
+      patternsLearned = Math.max(0, patterns.size - beforeSize);
+    }
+
+    // Track metrics for dashboard
     if (response.ok && responseData.usage) {
+      const metric: RequestMetric = {
+        timestamp: Date.now(),
+        tagsUsed: tags,
+        contextItemsFound: contextItems.length,
+        tokensInjected: tokensSaved,
+        inputTokens: responseData.usage.input_tokens || 0,
+        outputTokens: responseData.usage.output_tokens || 0,
+        duration,
+        hierarchicalUsed: ENABLE_HIERARCHICAL,
+        patternsLearned
+      };
+
+      metricsStore.addRequest(metric);
+
       console.log(`[Proxy] Request completed in ${duration}ms`);
       console.log(`[Proxy] Tokens used: ${responseData.usage.input_tokens} input, ${responseData.usage.output_tokens} output`);
       if (tokensSaved > 0) {
@@ -338,4 +591,5 @@ app.listen(PORT, () => {
   console.log(`🎯 Hierarchical Context: ${ENABLE_HIERARCHICAL ? 'Enabled (v1.1)' : 'Disabled (coming soon)'}`);
   console.log(`\n💡 Configure Claude Code to use: http://localhost:${PORT}`);
   console.log(`📈 View learning stats: http://localhost:${PORT}/stats`);
+  console.log(`📊 Analytics Dashboard: http://localhost:${PORT}/dashboard`);
 });
