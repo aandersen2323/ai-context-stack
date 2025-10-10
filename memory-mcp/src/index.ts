@@ -20,6 +20,12 @@ interface MemoryItem {
   kind: string;
   timestamp: number;
   ttl?: number; // Time to live in days
+
+  // Hierarchical context support
+  layer?: string; // e.g., "root", "frontend", "frontend.components"
+  parent?: string; // Handle of parent item
+  children?: string[]; // Handles of child items
+  relevanceScore?: number; // Calculated during search
 }
 
 let memory: MemoryItem[] = [];
@@ -84,7 +90,7 @@ app.get('/healthz', (req: Request, res: Response) => {
 // Pin (store) context
 app.post('/tools/memory.pin', (req: Request, res: Response) => {
   try {
-    const { text, tags = [], kind = 'pin', ttl } = req.body;
+    const { text, tags = [], kind = 'pin', ttl, layer, parent } = req.body;
 
     if (!text) {
       return res.status(400).json({ error: 'Missing text' });
@@ -98,13 +104,26 @@ app.post('/tools/memory.pin', (req: Request, res: Response) => {
       tags: Array.isArray(tags) ? tags : [tags].filter(Boolean),
       kind,
       timestamp: Date.now(),
-      ttl
+      ttl,
+      layer,
+      parent,
+      children: []
     };
+
+    // If parent specified, add this as child to parent
+    if (parent) {
+      const parentItem = memory.find(m => m.handle === parent);
+      if (parentItem) {
+        if (!parentItem.children) parentItem.children = [];
+        parentItem.children.push(handle);
+      }
+    }
 
     memory.push(item);
     saveMemory();
 
-    console.log(`📌 Pinned: "${text.substring(0, 50)}..." with tags [${item.tags.join(', ')}]`);
+    const layerInfo = layer ? ` [layer: ${layer}]` : '';
+    console.log(`📌 Pinned: "${text.substring(0, 50)}..."${layerInfo} with tags [${item.tags.join(', ')}]`);
 
     res.json({ handle, success: true });
   } catch (error: any) {
@@ -144,6 +163,102 @@ app.post('/tools/memory.search', (req: Request, res: Response) => {
     res.json(results);
   } catch (error: any) {
     console.error('Search error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Hierarchical search - intelligently selects relevant layers
+app.post('/tools/memory.search_hierarchical', (req: Request, res: Response) => {
+  try {
+    const { tags = [], keywords = [], kind, maxLayers = 5 } = req.body;
+
+    const searchTags = Array.isArray(tags) ? tags : [tags].filter(Boolean);
+    const searchKeywords = Array.isArray(keywords) ? keywords : [keywords].filter(Boolean);
+
+    // Step 1: Find all potential items
+    let candidates = memory.filter(item => {
+      if (kind && item.kind !== kind) return false;
+      if (searchTags.length === 0 && searchKeywords.length === 0) return true;
+
+      // Match tags
+      const tagMatch = searchTags.some(tag => item.tags.includes(tag));
+
+      // Match keywords in text
+      const keywordMatch = searchKeywords.length === 0 || searchKeywords.some(keyword =>
+        item.text.toLowerCase().includes(keyword.toLowerCase())
+      );
+
+      return tagMatch || keywordMatch;
+    });
+
+    // Step 2: Calculate relevance scores
+    candidates.forEach(item => {
+      let score = 0;
+
+      // Tag matching (2 points per match)
+      const tagMatches = searchTags.filter(tag => item.tags.includes(tag)).length;
+      score += tagMatches * 2;
+
+      // Keyword matching (1 point per match)
+      const keywordMatches = searchKeywords.filter(keyword =>
+        item.text.toLowerCase().includes(keyword.toLowerCase())
+      ).length;
+      score += keywordMatches;
+
+      // Root layer bonus (always relevant)
+      if (item.layer === 'root') score += 5;
+
+      // Recent items get small boost
+      const ageInDays = (Date.now() - item.timestamp) / (1000 * 60 * 60 * 24);
+      if (ageInDays < 7) score += 1;
+
+      item.relevanceScore = score;
+    });
+
+    // Step 3: Sort by relevance
+    candidates.sort((a, b) => (b.relevanceScore || 0) - (a.relevanceScore || 0));
+
+    // Step 4: Select top layers and their parents
+    const selected = new Set<string>();
+    const results: MemoryItem[] = [];
+
+    // Always include root items
+    const rootItems = candidates.filter(item => item.layer === 'root');
+    rootItems.forEach(item => {
+      if (!selected.has(item.handle)) {
+        selected.add(item.handle);
+        results.push(item);
+      }
+    });
+
+    // Add most relevant non-root items (up to maxLayers)
+    const nonRootItems = candidates.filter(item => item.layer !== 'root');
+    for (const item of nonRootItems) {
+      if (results.length >= maxLayers) break;
+      if (selected.has(item.handle)) continue;
+
+      selected.add(item.handle);
+      results.push(item);
+
+      // Include parent chain
+      let currentParent = item.parent;
+      while (currentParent && !selected.has(currentParent)) {
+        const parentItem = memory.find(m => m.handle === currentParent);
+        if (parentItem) {
+          selected.add(currentParent);
+          results.push(parentItem);
+          currentParent = parentItem.parent;
+        } else {
+          break;
+        }
+      }
+    }
+
+    console.log(`🔍 Hierarchical search: found ${results.length} items (${selected.size} unique layers)`);
+
+    res.json(results);
+  } catch (error: any) {
+    console.error('Hierarchical search error:', error);
     res.status(500).json({ error: error.message });
   }
 });

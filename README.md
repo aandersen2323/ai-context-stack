@@ -44,12 +44,50 @@ It's like getting 2-3x your plan back!
 
 ---
 
+## 💰 Cost & Requirements
+
+### Current Version (v1.0 - Proxy Mode)
+
+**What You Need:**
+- ✅ Claude Code subscription ($20/month)
+- ✅ Anthropic API key (pay-per-use)
+- ✅ Docker & Docker Compose
+
+**Why Two Payments?**
+The current version uses a proxy architecture that intercepts Claude Code's API calls and forwards them to Anthropic. This means you're using the public Anthropic API, which requires an API key.
+
+**Cost Breakdown:**
+```
+Claude Code Subscription: $20/month (fixed)
++ Anthropic API Usage:    ~$0.15-1.00/month (with this tool)
+─────────────────────────────────────────────────
+TOTAL:                    ~$20.15-21.00/month
+```
+
+**The Good News:**
+- Even with dual payment, token savings make it worthwhile
+- API costs are minimal compared to hitting Claude Code limits
+- **Coming Soon**: Native MCP version (no API key needed!)
+
+### Future Version (v2.0 - Native MCP) 🚧
+
+**What You'll Need:**
+- ✅ Claude Code subscription only ($20/month)
+- ❌ No Anthropic API key needed
+- ❌ No additional costs
+
+We're actively working on a native MCP server implementation that integrates directly with Claude Code, eliminating the need for the proxy and API key entirely.
+
+**Timeline:** Aiming for v2.0 release within 2-3 weeks.
+
+---
+
 ## 🚀 Quick Start
 
 ### Prerequisites
 
 - Docker & Docker Compose
-- Anthropic API key
+- Anthropic API key (for current version)
 - 5 minutes
 
 ### Installation
@@ -99,9 +137,54 @@ Result: You save 80-90% tokens!
 
 ## 📋 Usage Guide
 
-### 1. Store Your Context
+### 1. Auto-Discover Your Project Context (Recommended!)
 
-Store context that you use repeatedly:
+**The easiest way to get started** - let the tool automatically scan your project:
+
+```bash
+# Run auto-discovery from your project directory
+./scripts/auto-discover.sh /path/to/your/project
+
+# Or from within your project:
+cd /path/to/your/project
+/path/to/ai-context-stack/scripts/auto-discover.sh .
+```
+
+**What it discovers:**
+- ✅ `package.json` → Project name, framework, dependencies, scripts
+- ✅ `README.md` → Project documentation
+- ✅ `tsconfig.json` → TypeScript configuration
+- ✅ `.eslintrc.*` → Code quality standards
+- ✅ `.env.example` → Required environment variables
+- ✅ `docker-compose.yml` → Architecture and services
+- ✅ `vite.config.*` / `webpack.config.js` → Build tools
+- ✅ Project structure → Folder organization patterns
+
+**Example output:**
+```
+╔══════════════════════════════════════════════════════════════╗
+║  AI Context Stack - Auto-Discovery                          ║
+╚══════════════════════════════════════════════════════════════╝
+
+📂 Scanning project: /my-react-app
+
+🔍 Analyzing package.json...
+  💾 Storing: package.json
+     Tags: project,react,javascript
+     ✅ Stored
+
+🔍 Analyzing README.md...
+  💾 Storing: README.md
+     Tags: project,documentation,readme
+     ✅ Stored
+
+✅ Auto-Discovery Complete!
+📊 Discovered and stored: 8 context items
+```
+
+### 2. Manual Context Storage (Advanced)
+
+For specific context not auto-discovered, store it manually:
 
 ```bash
 # Project information
@@ -125,7 +208,7 @@ Store context that you use repeatedly:
   "dependencies,react"
 ```
 
-### 2. View Stored Context
+### 3. View Stored Context
 
 ```bash
 ./scripts/list-context.sh
@@ -146,7 +229,7 @@ Total items: 4
    Time: 2025-10-09T22:01:00Z
 ```
 
-### 3. Configure Claude Code
+### 4. Configure Claude Code
 
 **Option A: Using Claude Code directly**
 
@@ -164,7 +247,7 @@ Edit your Claude Code configuration to point to the proxy:
 export ANTHROPIC_BASE_URL=http://localhost:8088
 ```
 
-### 4. Use Claude Code Normally
+### 5. Use Claude Code Normally
 
 Just use Claude Code as you normally would! The proxy automatically:
 
@@ -281,7 +364,10 @@ docker compose logs -f memory-mcp
 # View proxy logs only
 docker compose logs -f token-proxy
 
-# Store context
+# Auto-discover project context
+./scripts/auto-discover.sh /path/to/project
+
+# Store context manually
 ./scripts/store-context.sh "text" "tag1,tag2"
 
 # List all context
@@ -486,10 +572,13 @@ Built with:
 # Setup (first time)
 ./setup-claude-code.sh
 
-# Store context
+# Auto-discover your project
+./scripts/auto-discover.sh .
+
+# Store additional context manually
 ./scripts/store-context.sh "Your context" "tag1,tag2"
 
-# View context
+# View all stored context
 ./scripts/list-context.sh
 
 # Test it works
