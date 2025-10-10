@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  memory-mcp:
+    build:
+      context: ./memory-mcp
+      dockerfile: Dockerfile
+    container_name: claude-memory-mcp
+    ports:
+      - "8015:8015"
+    environment:
+      - PORT=8015
+      - MEMORY_FILE_PATH=/data/memory.json
+    volumes:
+      - memory-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8015/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  token-proxy:
+    build:
+      context: ./token-proxy
+      dockerfile: Dockerfile
+    container_name: claude-token-proxy
+    ports:
+      - "8088:8088"
+    environment:
+      - PORT=8088
+      - MEMORY_MCP_URL=http://memory-mcp:8015
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    depends_on:
+      - memory-mcp
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8088/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  memory-data:
+    driver: local
