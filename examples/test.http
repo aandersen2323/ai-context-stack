@@ -1,0 +1,19 @@
+### Memory MCP
+POST http://localhost:8015/tools/memory.pin
+content-type: application/json
+
+{"text":"Hello from .http file!","tags":["example"]}
+
+### Token Proxy (requires a valid Anthropic key)
+POST http://localhost:8088/v1/messages
+content-type: application/json
+anthropic-version: 2023-06-01
+x-api-key: sk-ant-...
+
+{
+  "model": "claude-3-5-haiku-latest",
+  "max_tokens": 120,
+  "messages": [
+    {"role": "user", "content": "One rhyming couplet about MCP handles."}
+  ]
+}

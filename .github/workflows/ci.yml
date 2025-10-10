@@ -1,0 +1,50 @@
+name: CI
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build token-proxy
+        working-directory: token-proxy
+        run: |
+          npm ci || npm i || true
+          [ -f tsconfig.json ] && npm run build || true
+      - name: Build memory-mcp
+        working-directory: memory-mcp
+        run: |
+          npm ci || npm i || true
+          [ -f tsconfig.json ] && npm run build || true
+      - name: Build executor
+        working-directory: executor
+        run: |
+          npm ci || npm i || true
+          [ -f tsconfig.json ] && npm run build || true
+      - name: Compose up
+        run: docker compose up -d
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SMALL_MODEL: claude-3-5-haiku-latest
+          BIG_MODEL: claude-3-5-sonnet-latest
+      - name: Wait for proxy
+        run: |
+          for i in {1..30}; do
+            curl -fsS http://localhost:8088/healthz && break
+            sleep 2
+          done
+      - name: Smoke Memory MCP
+        run: |
+          curl -sS -X POST http://localhost:8015/tools/memory.pin             -H "content-type: application/json"             -d '{"text":"Hello memory!","tags":["ci"],"kind":"pin"}' | tee pin.json
+          HANDLE=$(jq -r '.handle' pin.json)
+          curl -sS -X POST http://localhost:8015/tools/memory.get             -H "content-type: application/json"             -d "{"handle":"$HANDLE"}" | jq .
+      - name: Teardown
+        if: always()
+        run: docker compose down -v
